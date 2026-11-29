@@ -1,0 +1,1341 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NTUST EE | Cyber-Hub Orbital Core</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #050508;
+            --neon-green: #00ff66;
+            --neon-pink: #ff0055;
+            --neon-blue: #00f0ff;
+            --neon-yellow: #ccff00;
+            --neon-purple: #bd00ff;
+            --text-color: #e0e0e0;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Share Tech Mono', monospace;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* 背景動態 Canvas (PCB 電路與電磁波特效) */
+        #ee-bg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* CRT 掃描線濾鏡 */
+        .scanlines {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%),
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.05), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.05));
+            background-size: 100% 4px, 3px 100%;
+            pointer-events: none;
+            z-index: 9999;
+        }
+
+        /* 角落儀表板 HUD 裝飾 */
+        .hud-corner {
+            position: fixed;
+            font-size: 0.85rem;
+            color: rgba(0, 240, 255, 0.65);
+            letter-spacing: 1px;
+            z-index: 50;
+            pointer-events: none;
+        }
+        .hud-tl { top: 14px; left: 16px; border-left: 2px solid var(--neon-blue); padding-left: 8px; }
+        .hud-tr { top: 14px; right: 16px; border-right: 2px solid var(--neon-pink); padding-right: 8px; text-align: right; color: rgba(255, 0, 85, 0.75); }
+        .hud-bl { bottom: 14px; left: 16px; color: rgba(0, 255, 102, 0.65); }
+        .hud-br { bottom: 14px; right: 16px; text-align: right; }
+
+        section {
+            position: relative;
+            z-index: 10;
+            padding: 4rem 1.5rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        h1, h2, h3 {
+            font-family: 'Orbitron', sans-serif;
+            text-transform: uppercase;
+        }
+
+        /* =========================================================
+           Node 01 & 02: 核心反應爐 + 七大組別環繞軌道 (Orbital Hub)
+           ========================================================= */
+        #orbital-hub {
+            min-height: 100vh;
+            align-items: center;
+            justify-content: center;
+            padding: 3.5rem 1rem;
+            overflow: hidden;
+        }
+
+        .hub-hint {
+            position: absolute;
+            top: 4.2rem;
+            color: var(--neon-green);
+            font-size: 0.95rem;
+            letter-spacing: 2px;
+            text-align: center;
+            text-shadow: 0 0 8px rgba(0, 255, 102, 0.5);
+            animation: blink 2s infinite;
+            z-index: 20;
+        }
+
+        .orbit-stage {
+            position: relative;
+            width: min(94vw, 760px);
+            height: min(94vw, 760px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 1rem auto;
+        }
+
+        /* 動態 SVG 電路匯流排與電磁環 */
+        .circuit-svg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .orbit-ring-outer {
+            fill: none;
+            stroke: rgba(0, 240, 255, 0.25);
+            stroke-width: 1.5;
+            stroke-dasharray: 12 8 3 8;
+            transform-origin: 400px 400px;
+            animation: spin-cw 45s linear infinite;
+        }
+
+        .orbit-ring-inner {
+            fill: none;
+            stroke: rgba(255, 0, 85, 0.35);
+            stroke-width: 2;
+            stroke-dasharray: 40 20 8 20;
+            transform-origin: 400px 400px;
+            animation: spin-ccw 28s linear infinite;
+        }
+
+        .orbit-ring-pulse {
+            fill: none;
+            stroke: rgba(0, 255, 102, 0.2);
+            stroke-width: 1;
+            transform-origin: 400px 400px;
+            animation: ring-pulse 4s ease-in-out infinite;
+        }
+
+        .bus-line {
+            stroke: rgba(0, 240, 255, 0.32);
+            stroke-width: 1.5;
+            stroke-dasharray: 6 6;
+            animation: bus-flow 1.5s linear infinite;
+            transition: stroke 0.3s, stroke-width 0.3s;
+        }
+
+        .bus-line.active {
+            stroke: var(--active-bus-color, var(--neon-green));
+            stroke-width: 3.5;
+            stroke-dasharray: 10 4;
+            animation: bus-flow 0.45s linear infinite;
+            filter: drop-shadow(0 0 8px var(--active-bus-color, var(--neon-green)));
+        }
+
+        @keyframes spin-cw { 100% { transform: rotate(360deg); } }
+        @keyframes spin-ccw { 100% { transform: rotate(-360deg); } }
+        @keyframes bus-flow { 100% { stroke-dashoffset: -28; } }
+        @keyframes ring-pulse {
+            0%, 100% { transform: scale(0.96); opacity: 0.25; }
+            50% { transform: scale(1.03); opacity: 0.7; }
+        }
+
+        /* 中央核心：NTUST EE */
+        .center-core {
+            position: relative;
+            z-index: 15;
+            width: clamp(165px, 28vw, 235px);
+            height: clamp(165px, 28vw, 235px);
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(15, 25, 35, 0.96) 0%, rgba(5, 5, 10, 0.98) 75%);
+            border: 2px solid var(--neon-blue);
+            box-shadow: 0 0 28px rgba(0, 240, 255, 0.35),
+                        inset 0 0 25px rgba(255, 0, 85, 0.25);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 0.8rem;
+            user-select: none;
+            transition: border-color 0.3s, box-shadow 0.3s, transform 0.3s;
+        }
+
+        .center-core.charged {
+            border-color: var(--core-glow, var(--neon-green));
+            box-shadow: 0 0 42px var(--core-glow, var(--neon-green)),
+                        inset 0 0 30px color-mix(in srgb, var(--core-glow, var(--neon-green)) 45%, transparent);
+            transform: scale(1.04);
+        }
+
+        .center-core::before {
+            content: '';
+            position: absolute;
+            inset: -8px;
+            border-radius: 50%;
+            border: 1px dashed var(--neon-green);
+            animation: spin-cw 18s linear infinite;
+            pointer-events: none;
+        }
+
+        .glitch {
+            font-size: clamp(1.6rem, 3.6vw, 2.5rem);
+            font-weight: 900;
+            line-height: 1.05;
+            color: #fff;
+            position: relative;
+            text-shadow: 0 0 12px rgba(0, 240, 255, 0.7);
+        }
+
+        .glitch::before, .glitch::after {
+            content: attr(data-text);
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+        }
+
+        .glitch::before {
+            left: 2px;
+            text-shadow: -2px 0 var(--neon-pink);
+            clip-path: polygon(0 0, 100% 0, 100% 45%, 0 45%);
+            animation: glitch-anim 2.5s infinite linear alternate-reverse;
+        }
+
+        .glitch::after {
+            left: -2px;
+            text-shadow: -2px 0 var(--neon-blue);
+            clip-path: polygon(0 80%, 100% 20%, 100% 100%, 0 100%);
+            animation: glitch-anim2 3s infinite linear alternate-reverse;
+        }
+
+        @keyframes glitch-anim {
+            0% { clip-path: inset(20% 0 80% 0); }
+            25% { clip-path: inset(60% 0 10% 0); }
+            50% { clip-path: inset(40% 0 50% 0); }
+            75% { clip-path: inset(80% 0 5% 0); }
+            100% { clip-path: inset(30% 0 50% 0); }
+        }
+
+        @keyframes glitch-anim2 {
+            0% { clip-path: inset(10% 0 60% 0); }
+            25% { clip-path: inset(30% 0 20% 0); }
+            50% { clip-path: inset(70% 0 10% 0); }
+            75% { clip-path: inset(20% 0 50% 0); }
+            100% { clip-path: inset(5% 0 80% 0); }
+        }
+
+        .core-sub {
+            margin-top: 0.45rem;
+            color: var(--neon-green);
+            font-size: clamp(0.72rem, 1.4vw, 0.92rem);
+            letter-spacing: 1.5px;
+            animation: blink 1.4s infinite;
+        }
+
+        .core-freq {
+            margin-top: 0.25rem;
+            color: #888;
+            font-size: 0.72rem;
+        }
+
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+        /* =========================================================
+           強化互動特效：環繞七大組別節點按鈕
+           ========================================================= */
+        .orbit-node {
+            --node-color: var(--neon-green);
+            position: absolute;
+            z-index: 20;
+            transform: translate(-50%, -50%);
+            width: clamp(132px, 21.5vw, 180px);
+            background: rgba(8, 10, 16, 0.92);
+            border: 1px solid var(--node-color);
+            box-shadow: 0 0 14px color-mix(in srgb, var(--node-color) 35%, transparent),
+                        inset 0 0 10px rgba(0, 0, 0, 0.8);
+            padding: 0.68rem 0.72rem;
+            text-align: center;
+            cursor: pointer;
+            overflow: hidden;
+            transition: transform 0.28s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+                        box-shadow 0.28s ease,
+                        background 0.28s ease;
+            clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+        }
+
+        /* 雷射掃描光束 (Hover Sweep) */
+        .orbit-node::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -130%;
+            width: 80%;
+            height: 100%;
+            background: linear-gradient(110deg, transparent, color-mix(in srgb, var(--node-color) 45%, #ffffff 25%), transparent);
+            transform: skewX(-22deg);
+            pointer-events: none;
+            transition: none;
+        }
+
+        /* 角落準星微光框 */
+        .orbit-node::after {
+            content: '';
+            position: absolute;
+            inset: 2px;
+            border: 1px dashed transparent;
+            pointer-events: none;
+            transition: border-color 0.25s ease;
+        }
+
+        .orbit-node:hover, .orbit-node:focus-visible {
+            transform: translate(-50%, -50%) scale(1.13);
+            background: rgba(14, 22, 34, 0.98);
+            box-shadow: 0 0 26px var(--node-color),
+                        0 0 45px color-mix(in srgb, var(--node-color) 40%, transparent),
+                        inset 0 0 16px color-mix(in srgb, var(--node-color) 40%, transparent);
+            z-index: 35;
+            animation: node-glitch-jitter 0.35s ease;
+        }
+
+        .orbit-node:hover::before {
+            animation: laser-sweep 0.65s ease-out forwards;
+        }
+
+        .orbit-node:hover::after {
+            border-color: color-mix(in srgb, var(--node-color) 70%, #fff);
+        }
+
+        .orbit-node:active {
+            transform: translate(-50%, -50%) scale(1.04);
+        }
+
+        .orbit-node:hover .node-title {
+            text-shadow: -2px 0 var(--neon-pink), 2px 0 var(--neon-blue), 0 0 8px #fff;
+            letter-spacing: 1px;
+        }
+
+        .orbit-node:hover .node-code {
+            color: #fff;
+            text-shadow: 0 0 8px var(--node-color);
+        }
+
+        @keyframes laser-sweep {
+            0% { left: -130%; }
+            100% { left: 160%; }
+        }
+
+        @keyframes node-glitch-jitter {
+            0% { transform: translate(-50%, -50%) scale(1.02); }
+            20% { transform: translate(calc(-50% - 3px), calc(-50% + 1px)) scale(1.14); }
+            40% { transform: translate(calc(-50% + 3px), calc(-50% - 1px)) scale(1.12); }
+            65% { transform: translate(calc(-50% - 1px), -50%) scale(1.135); }
+            100% { transform: translate(-50%, -50%) scale(1.13); }
+        }
+
+        .node-code {
+            display: block;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.72rem;
+            color: var(--node-color);
+            letter-spacing: 1px;
+            margin-bottom: 0.2rem;
+            transition: color 0.2s, text-shadow 0.2s;
+        }
+
+        .node-title {
+            display: block;
+            font-family: 'Orbitron', sans-serif;
+            font-size: clamp(0.85rem, 1.55vw, 1.05rem);
+            font-weight: 700;
+            color: #fff;
+            margin-bottom: 0.25rem;
+            transition: text-shadow 0.2s, letter-spacing 0.2s;
+        }
+
+        .node-brief {
+            display: block;
+            font-size: clamp(0.7rem, 1.2vw, 0.82rem);
+            color: #aaa;
+            line-height: 1.25;
+        }
+
+        /* 電磁脈衝擴散波紋 (Hover Ripple Ring) */
+        .emp-ripple {
+            position: absolute;
+            border-radius: 50%;
+            border: 2px solid var(--ripple-color, var(--neon-blue));
+            box-shadow: 0 0 15px var(--ripple-color, var(--neon-blue));
+            pointer-events: none;
+            transform: translate(-50%, -50%) scale(0.2);
+            opacity: 0.95;
+            z-index: 12;
+            animation: emp-expand 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes emp-expand {
+            0% {
+                width: 40px;
+                height: 40px;
+                opacity: 0.95;
+                transform: translate(-50%, -50%) scale(0.4);
+            }
+            100% {
+                width: 240px;
+                height: 240px;
+                opacity: 0;
+                transform: translate(-50%, -50%) scale(1.15);
+            }
+        }
+
+        /* 波形示波器裝飾條 (Oscilloscope Bar) */
+        .scope-container {
+            width: min(92vw, 760px);
+            margin: 1.5rem auto 0;
+            border: 1px solid rgba(0, 255, 102, 0.35);
+            background: rgba(5, 12, 10, 0.75);
+            padding: 0.5rem 0.8rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+        }
+
+        .scope-label {
+            font-size: 0.82rem;
+            color: var(--neon-green);
+            white-space: nowrap;
+        }
+
+        #scope-canvas {
+            width: 100%;
+            height: 36px;
+            display: block;
+        }
+
+        /* =========================================================
+           Node 03: Lab Terminal
+           ========================================================= */
+        #terminal {
+            min-height: auto;
+            max-width: 820px;
+            margin: 0 auto;
+        }
+
+        .section-title {
+            color: var(--neon-blue);
+            font-size: 2rem;
+            margin-bottom: 1.5rem;
+            text-shadow: 0 0 6px var(--neon-blue);
+            border-bottom: 1px solid var(--neon-blue);
+            padding-bottom: 0.5rem;
+            display: inline-block;
+        }
+
+        .terminal-window {
+            background: rgba(0, 2, 5, 0.92);
+            border: 1px solid #333;
+            border-radius: 4px;
+            box-shadow: 0 0 25px rgba(0, 240, 255, 0.15);
+            overflow: hidden;
+        }
+
+        .terminal-header {
+            background: #11141c;
+            color: #777;
+            padding: 0.55rem 1rem;
+            font-size: 0.95rem;
+            border-bottom: 1px solid #333;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .terminal-header::before {
+            content: 'root@ntust-ee:~';
+            color: var(--neon-blue);
+        }
+
+        .terminal-body {
+            padding: 1.5rem;
+            min-height: 210px;
+            color: var(--neon-green);
+            font-size: 1.12rem;
+            line-height: 1.65;
+        }
+
+        .cursor {
+            display: inline-block;
+            width: 9px;
+            height: 1.2em;
+            background-color: var(--neon-green);
+            vertical-align: middle;
+            animation: blink-cursor 1s step-end infinite;
+        }
+
+        @keyframes blink-cursor { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+        /* =========================================================
+           Node 04: Neural Link (強化按鈕觸碰特效)
+           ========================================================= */
+        #contact {
+            min-height: auto;
+            max-width: 820px;
+            margin: 0 auto 3rem;
+        }
+
+        .action-group {
+            display: flex;
+            flex-direction: column;
+            gap: 1.2rem;
+            margin-top: 1rem;
+        }
+
+        .cyber-btn {
+            background: rgba(10, 5, 12, 0.85);
+            color: var(--text-color);
+            border: 1px solid var(--neon-pink);
+            padding: 1.15rem;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.1rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            position: relative;
+            overflow: hidden;
+            cursor: pointer;
+            text-align: center;
+            text-decoration: none;
+            transition: transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+                        box-shadow 0.25s ease,
+                        background 0.25s ease,
+                        letter-spacing 0.25s ease;
+            clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+        }
+
+        .cyber-btn::before {
+            content: '';
+            position: absolute;
+            top: 0; left: -120%; width: 100%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 0, 85, 0.55), transparent);
+            transform: skewX(-20deg);
+            transition: left 0.55s ease;
+        }
+
+        .cyber-btn:hover::before { left: 130%; }
+        .cyber-btn:hover {
+            transform: translateY(-3px) scale(1.015);
+            letter-spacing: 3px;
+            background: rgba(255, 0, 85, 0.18);
+            box-shadow: 0 0 24px var(--neon-pink), inset 0 0 14px rgba(255, 0, 85, 0.35);
+            text-shadow: -2px 0 var(--neon-blue), 2px 0 var(--neon-pink), 0 0 8px #fff;
+        }
+
+        .cyber-btn.alt { border-color: var(--neon-blue); }
+        .cyber-btn.alt::before { background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.55), transparent); }
+        .cyber-btn.alt:hover {
+            background: rgba(0, 240, 255, 0.18);
+            box-shadow: 0 0 24px var(--neon-blue), inset 0 0 14px rgba(0, 240, 255, 0.35);
+            text-shadow: -2px 0 var(--neon-pink), 2px 0 var(--neon-green), 0 0 8px #fff;
+        }
+
+        /* =========================================================
+           Cyber Modal (詳細資料彈出視窗：含主要課程)
+           ========================================================= */
+        #cyber-modal {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(3, 5, 10, 0.88);
+            backdrop-filter: blur(7px);
+            -webkit-backdrop-filter: blur(7px);
+            z-index: 10000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 1rem;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+
+        #cyber-modal.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .modal-content {
+            background: rgba(10, 12, 18, 0.97);
+            border: 1px solid var(--theme-color, var(--neon-blue));
+            box-shadow: 0 0 28px var(--theme-color, rgba(0, 240, 255, 0.3));
+            width: 100%;
+            max-width: 580px;
+            max-height: 88vh;
+            overflow-y: auto;
+            padding: 1.8rem;
+            position: relative;
+            transform: translateY(25px) scale(0.95);
+            transition: transform 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        #cyber-modal.active .modal-content {
+            transform: translateY(0) scale(1);
+        }
+
+        .modal-tag {
+            font-size: 0.85rem;
+            color: var(--theme-color, var(--neon-blue));
+            letter-spacing: 2px;
+            margin-bottom: 0.4rem;
+            display: block;
+        }
+
+        .modal-title {
+            color: var(--theme-color, var(--neon-blue));
+            font-size: 1.6rem;
+            margin-bottom: 1rem;
+            border-bottom: 1px solid #333;
+            padding-bottom: 0.6rem;
+            text-shadow: 0 0 6px var(--theme-color, var(--neon-blue));
+        }
+
+        .modal-body {
+            color: #e4e4e4;
+            font-size: 1.05rem;
+            line-height: 1.72;
+            margin-bottom: 1.25rem;
+            text-align: justify;
+        }
+
+        .modal-sub-block {
+            background: rgba(255, 255, 255, 0.03);
+            border-left: 3px solid var(--theme-color, var(--neon-blue));
+            padding: 0.85rem 1rem;
+            margin-bottom: 1.15rem;
+        }
+
+        .modal-sub-title {
+            color: var(--theme-color, var(--neon-blue));
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.95rem;
+            margin-bottom: 0.5rem;
+            letter-spacing: 0.5px;
+        }
+
+        .modal-sub-text {
+            color: #ccc;
+            font-size: 0.98rem;
+            line-height: 1.6;
+        }
+
+        /* 課程標籤清單樣式 */
+        .course-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+            margin-top: 0.35rem;
+        }
+
+        .course-tag {
+            background: rgba(0, 0, 0, 0.65);
+            border: 1px solid color-mix(in srgb, var(--theme-color, var(--neon-blue)) 65%, #333);
+            color: #e8e8e8;
+            font-size: 0.88rem;
+            padding: 0.25rem 0.6rem;
+            border-radius: 2px;
+            box-shadow: inset 0 0 6px color-mix(in srgb, var(--theme-color, var(--neon-blue)) 20%, transparent);
+        }
+
+        .close-btn {
+            background: transparent;
+            color: var(--text-color);
+            border: 1px solid #666;
+            padding: 0.85rem 1rem;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.05rem;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            width: 100%;
+            margin-top: 0.35rem;
+            transition: all 0.25s;
+        }
+
+        .close-btn:hover {
+            border-color: var(--theme-color, var(--neon-blue));
+            background: color-mix(in srgb, var(--theme-color, var(--neon-blue)) 18%, transparent);
+            color: #fff;
+            letter-spacing: 3px;
+            box-shadow: 0 0 15px var(--theme-color, var(--neon-blue));
+        }
+
+        /* 手機窄螢幕微調：確保 7 個節點不重疊 */
+        @media (max-width: 520px) {
+            .orbit-stage {
+                width: 96vw;
+                height: 112vw;
+            }
+            .orbit-node {
+                width: 112px;
+                padding: 0.45rem 0.4rem;
+            }
+            .node-brief {
+                display: none;
+            }
+            .hud-bl, .hud-br {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- 動態 PCB 電路與電磁粒子背景 -->
+    <canvas id="ee-bg-canvas"></canvas>
+    <div class="scanlines"></div>
+
+    <!-- 工程示波器 HUD 邊角資訊 -->
+    <div class="hud-corner hud-tl">SYS.CLK // 60.00 Hz<br>VCC: +3.3V [STABLE]</div>
+    <div class="hud-corner hud-tr">TAIWAN TECH EE<br>7 DIVISIONS ONLINE</div>
+    <div class="hud-corner hud-bl">GRID_SYNC: LOCKED</div>
+    <div class="hud-corner hud-br" id="hud-coords">NODE_FOCUS: CORE</div>
+
+    <!-- Node 01 + Node 02: 中央核心與七大組別環繞軌道 -->
+    <section id="orbital-hub">
+        <div class="hub-hint">> 點擊環繞組別節點存取研究領域、主要課程與產業出路_</div>
+
+        <div class="orbit-stage" id="orbit-stage">
+            <!-- 電路匯流排與旋轉電磁環 SVG -->
+            <svg class="circuit-svg" viewBox="0 0 800 800" id="circuit-svg">
+                <circle class="orbit-ring-outer" cx="400" cy="400" r="315" />
+                <circle class="orbit-ring-inner" cx="400" cy="400" r="165" />
+                <circle class="orbit-ring-pulse" cx="400" cy="400" r="245" />
+                <g id="bus-lines-group"></g>
+            </svg>
+
+            <!-- 中央主核心：NTUST EE -->
+            <div class="center-core" id="center-core">
+                <h1 class="glitch" data-text="NTUST EE">NTUST<br>EE</h1>
+                <div class="core-sub">> SYSTEM.READY_</div>
+                <div class="core-freq">CORE // 7-NODES</div>
+            </div>
+
+            <!-- 環繞七大研究所組別按鈕 -->
+            <button class="orbit-node" data-id="group-1" style="--node-color: var(--neon-green);">
+                <span class="node-code">[01] POWER</span>
+                <span class="node-title">電力與能源組</span>
+                <span class="node-brief">智慧電網 / 再生能源</span>
+            </button>
+
+            <button class="orbit-node" data-id="group-2" style="--node-color: var(--neon-pink);">
+                <span class="node-code">[02] P.ELEC</span>
+                <span class="node-title">電力電子組</span>
+                <span class="node-brief">電能轉換 / 馬達驅動</span>
+            </button>
+
+            <button class="orbit-node" data-id="group-3" style="--node-color: var(--neon-blue);">
+                <span class="node-code">[03] CONTROL</span>
+                <span class="node-title">系統工程組</span>
+                <span class="node-brief">機器人控制 / 生醫超音波</span>
+            </button>
+
+            <button class="orbit-node" data-id="group-4" style="--node-color: var(--neon-yellow);">
+                <span class="node-code">[04] VLSI</span>
+                <span class="node-title">積體電路與系統組</span>
+                <span class="node-brief">晶片設計 / SoC 架構</span>
+            </button>
+
+            <button class="orbit-node" data-id="group-5" style="--node-color: var(--neon-purple);">
+                <span class="node-code">[05] COMM</span>
+                <span class="node-title">資訊與通訊組</span>
+                <span class="node-brief">5G/6G 協定 / 物聯網</span>
+            </button>
+
+            <button class="orbit-node" data-id="group-6" style="--node-color: var(--neon-blue);">
+                <span class="node-code">[06] RF / EMC</span>
+                <span class="node-title">電信工程組</span>
+                <span class="node-brief">毫米波天線 / 射頻電路</span>
+            </button>
+
+            <button class="orbit-node" data-id="group-7" style="--node-color: var(--neon-pink);">
+                <span class="node-code">[07] AI LAB</span>
+                <span class="node-title">人工智慧組</span>
+                <span class="node-brief">深度學習 / Edge AI</span>
+            </button>
+        </div>
+
+        <!-- 即時訊號示波器波形條 -->
+        <div class="scope-container">
+            <span class="scope-label">CH1 // SIGNAL_WAVE:</span>
+            <canvas id="scope-canvas"></canvas>
+        </div>
+    </section>
+
+    <!-- Node 03: Lab Terminal -->
+    <section id="terminal">
+        <h2 class="section-title" style="color: var(--neon-green); border-color: var(--neon-green);">LAB_TERMINAL</h2>
+        <div class="terminal-window">
+            <div class="terminal-header"><span></span><span>bash - 80x24</span></div>
+            <div class="terminal-body">
+                <span id="typewriter-text"></span><span class="cursor"></span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Node 04: Neural Link -->
+    <section id="contact">
+        <h2 class="section-title" style="color: var(--neon-pink); border-color: var(--neon-pink);">NEURAL_LINK</h2>
+        <div class="action-group">
+            <a href="https://www.ee.ntust.edu.tw/p/412-1027-12745.php?Lang=zh-tw" class="cyber-btn" target="_blank">Initialize Connection // 招生資訊</a>
+            <a href="https://www.ee.ntust.edu.tw/" class="cyber-btn alt" target="_blank">Access Mainframe // 官方網站</a>
+        </div>
+    </section>
+
+    <!-- Modal Overlay (詳細介紹視窗：研究領域 + 主要課程 + 產業出路) -->
+    <div id="cyber-modal">
+        <div class="modal-content">
+            <span class="modal-tag" id="modal-tag">// DIVISION_SPEC_LOADED</span>
+            <h3 class="modal-title" id="modal-title">TITLE_</h3>
+            <div class="modal-body" id="modal-text">DATA_STREAM_</div>
+            
+            <div class="modal-sub-block">
+                <div class="modal-sub-title">> 主要課程模組 (CORE COURSES)</div>
+                <div class="course-tags" id="modal-courses"></div>
+            </div>
+
+            <div class="modal-sub-block">
+                <div class="modal-sub-title">> 產業出路與研發方向 (CAREER PATHS)</div>
+                <div class="modal-sub-text" id="modal-career">CAREER_DATA_</div>
+            </div>
+            
+            <button class="close-btn" id="close-modal">[X] DISCONNECT</button>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================
+        // 1. 臺科大電機系研究所七大組別詳細資料 (含主要課程)
+        // =========================================================
+        const modalData = {
+            'group-1': {
+                tag: '// DIVISION_01 :: POWER & ENERGY',
+                title: '電力與能源組',
+                text: '聚焦於現代電力系統規劃、運轉調度、保護協調與電磁暫態分析。因應全球淨零碳排趨勢，深入研究太陽光電與風力發電等再生能源開發、分散式發電併網控制、微電網（Microgrid）架構及智慧型能源監控與最佳化管理系統。',
+                courses: [
+                    '高等電力系統分析',
+                    '電力系統穩定度與控制',
+                    '智慧電網與微電網技術',
+                    '再生能源發電與併網',
+                    '電力系統保護協調',
+                    '電力品質分析'
+                ],
+                career: '台電公司、綠能與儲能系統整合商、智慧電網研發工程師、廠務電力系統規劃與高壓設備工程師。',
+                color: 'var(--neon-green)',
+                hex: '#00ff66'
+            },
+            'group-2': {
+                tag: '// DIVISION_02 :: POWER ELECTRONICS',
+                title: '電力電子組',
+                text: '專注於高效率直流/交流電能轉換器（Converter / Inverter）、數位電源控制、電磁相容性（EMC）以及交流電動機驅動與無感測器速度估測控制。本組與業界（如台達電聯合研發中心）緊密合作，具備頂級實作與產學研發能量。',
+                courses: [
+                    '高等電力電子學',
+                    '交換式電源供應器設計',
+                    '數位電源控制與實作',
+                    '交流電機控制與驅動',
+                    '電磁相容性 (EMC) 設計',
+                    '寬能隙半導體元件應用'
+                ],
+                career: '電源供應器大廠（台達、光寶等）研發工程師、電動車動力系統與馬達驅動工程師、充電樁與再生能源變流器設計。',
+                color: 'var(--neon-pink)',
+                hex: '#ff0055'
+            },
+            'group-3': {
+                tag: '// DIVISION_03 :: SYSTEMS & CONTROL',
+                title: '系統工程組',
+                text: '結合控制理論、數位訊號處理（DSP）與生醫工程。研究涵蓋智慧控制、智慧型機器人運動控制、離散事件動態系統，以及醫學超音波影像（波束成形、血流造影）、磁共振影像（MRI）、生醫訊號處理與遠距醫療系統設計。',
+                courses: [
+                    '線性系統理論',
+                    '數位控制系統',
+                    '高等數位訊號處理 (DSP)',
+                    '醫學超音波影像與波束成形',
+                    '智慧型機器人控制',
+                    '最佳控制與適應控制'
+                ],
+                career: '機器人與自動化控制工程師、智慧製造系統整合、醫療器材影像演算法工程師、嵌入式控制韌體開發。',
+                color: 'var(--neon-blue)',
+                hex: '#00f0ff'
+            },
+            'group-4': {
+                tag: '// DIVISION_04 :: VLSI & ICS',
+                title: '積體電路與系統組',
+                text: '培育半導體與晶片設計核心人才，涵蓋超大型積體電路（VLSI）設計與測試、數位與類比/混合訊號 IC 設計、實體佈局（Layout）、容錯計算、數位 IP 矽智財開發，以及嵌入式系統單晶片（SoC）軟硬體協同設計。',
+                courses: [
+                    '超大型積體電路 (VLSI) 設計',
+                    '類比積體電路設計',
+                    '數位系統設計與 FPGA 實作',
+                    '系統單晶片 (SoC) 架構設計',
+                    '混合訊號積體電路',
+                    '積體電路測試與驗證'
+                ],
+                career: '一線 IC 設計公司（聯發科、聯詠、瑞昱等）數位/類比 IC 設計工程師、佈局工程師、FPGA 驗證與晶片韌體工程師。',
+                color: 'var(--neon-yellow)',
+                hex: '#ccff00'
+            },
+            'group-5': {
+                tag: '// DIVISION_05 :: INFO & COMM',
+                title: '資訊與通訊組',
+                text: '致力於次世代無線通訊理論、通道編碼、多輸入多輸出（MIMO）技術、電腦與行動網路協定、多媒體影像視訊處理與壓縮，以及物聯網（IoT）系統架構與資訊網路安全技術。',
+                courses: [
+                    '數位通訊原理',
+                    '無線通訊與 MIMO 系統',
+                    '消息理論與錯誤更正碼',
+                    '電腦網路與行動通訊協定',
+                    '數位影像與視訊處理',
+                    '物聯網與網路安全'
+                ],
+                career: '網通設備與通訊晶片大廠基頻（Baseband）演算法工程師、5G/6G 通訊協定軟體工程師、雲端網路與多媒體系統研發。',
+                color: 'var(--neon-purple)',
+                hex: '#bd00ff'
+            },
+            'group-6': {
+                tag: '// DIVISION_06 :: TELECOM & RF',
+                title: '電信工程組',
+                text: '專精於高頻電磁場與微波工程，研究領域包含 5G/6G 毫米波與陣列天線設計、射頻（RF）積體電路與被動元件、高速數位電路訊號完整性（SI）、電磁干擾與相容（EMI/EMC）量測，以及毫米波雷達感測技術。',
+                courses: [
+                    '高等電磁學',
+                    '微波工程與被動電路',
+                    '天線理論與陣列設計',
+                    '射頻積體電路 (RFIC) 設計',
+                    '高速電路訊號完整性 (SI)',
+                    '毫米波雷達系統與應用'
+                ],
+                career: '射頻（RF）硬體/晶片研發工程師、天線設計工程師、EMI/EMC 認證與高速訊號測試工程師、低軌衛星與無線模組大廠。',
+                color: 'var(--neon-blue)',
+                hex: '#00f0ff'
+            },
+            'group-7': {
+                tag: '// DIVISION_07 :: ARTIFICIAL INTELLIGENCE',
+                title: '人工智慧組',
+                text: '整合電機硬體基礎與前沿 AI 演算法，聚焦於深度學習模型架構、電腦視覺與影像辨識、自然語言處理、強化學習決策控制，以及將 AI 模型輕量化部署於邊緣運算裝置（Edge AI）與智慧能源/醫療應用。',
+                courses: [
+                    '深度學習理論與實務',
+                    '機器學習與資料探勘',
+                    '電腦視覺與影像辨識',
+                    '強化學習與智慧決策',
+                    '邊緣 AI 與嵌入式加速架構',
+                    '生醫與能源大數據分析'
+                ],
+                career: 'AI 演算法工程師、電腦視覺研發工程師、Edge AI 嵌入式應用工程師、半導體智慧製造與大數據分析師。',
+                color: 'var(--neon-pink)',
+                hex: '#ff0055'
+            }
+        };
+
+        // =========================================================
+        // 2. 極座標環繞排列與 SVG 電路匯流排連線生成
+        // =========================================================
+        const orbitStage = document.getElementById('orbit-stage');
+        const centerCore = document.getElementById('center-core');
+        const orbitNodes = document.querySelectorAll('.orbit-node');
+        const busLinesGroup = document.getElementById('bus-lines-group');
+        const hudCoords = document.getElementById('hud-coords');
+        let activeWaveFreq = 1.0;
+        let activeWaveColor = '#00ff66';
+
+        function layoutOrbitalNodes() {
+            const total = orbitNodes.length;
+            const isMobile = window.innerWidth <= 520;
+            const rx = isMobile ? 38.5 : 39.5;
+            const ry = isMobile ? 41.0 : 39.5;
+
+            busLinesGroup.innerHTML = '';
+
+            orbitNodes.forEach((node, idx) => {
+                const angleDeg = -90 + (360 / total) * idx;
+                const rad = (angleDeg * Math.PI) / 180;
+
+                const xPct = 50 + rx * Math.cos(rad);
+                const yPct = 50 + ry * Math.sin(rad);
+
+                node.style.left = `${xPct}%`;
+                node.style.top = `${yPct}%`;
+
+                const targetX = 400 + (rx / 50) * 400 * Math.cos(rad);
+                const targetY = 400 + (ry / 50) * 400 * Math.sin(rad);
+                const midX = 400 + ((rx * 0.55) / 50) * 400 * Math.cos(rad);
+                const midY = 400 + ((ry * 0.55) / 50) * 400 * Math.sin(rad);
+
+                const id = node.getAttribute('data-id');
+                const info = modalData[id];
+
+                const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+                line.setAttribute('points', `400,400 ${midX.toFixed(1)},${midY.toFixed(1)} ${targetX.toFixed(1)},${targetY.toFixed(1)}`);
+                line.setAttribute('fill', 'none');
+                line.setAttribute('class', 'bus-line');
+                line.setAttribute('id', `bus-${id}`);
+                line.style.setProperty('--active-bus-color', info.hex);
+                busLinesGroup.appendChild(line);
+
+                const via = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                via.setAttribute('cx', midX.toFixed(1));
+                via.setAttribute('cy', midY.toFixed(1));
+                via.setAttribute('r', '4.5');
+                via.setAttribute('fill', info.hex);
+                via.setAttribute('opacity', '0.8');
+                busLinesGroup.appendChild(via);
+            });
+        }
+
+        layoutOrbitalNodes();
+        window.addEventListener('resize', layoutOrbitalNodes);
+
+        // =========================================================
+        // 3. 游標觸碰電磁脈衝特效 + 能量粒子爆發 + 彈出視窗控制
+        // =========================================================
+        const modal = document.getElementById('cyber-modal');
+        const modalTag = document.getElementById('modal-tag');
+        const modalTitle = document.getElementById('modal-title');
+        const modalText = document.getElementById('modal-text');
+        const modalCourses = document.getElementById('modal-courses');
+        const modalCareer = document.getElementById('modal-career');
+        const modalContent = document.querySelector('.modal-content');
+        const closeModalBtn = document.getElementById('close-modal');
+
+        // 產生電磁擴散波紋
+        function spawnEmpRipple(leftPct, topPct, colorHex) {
+            const ripple = document.createElement('div');
+            ripple.className = 'emp-ripple';
+            ripple.style.left = leftPct;
+            ripple.style.top = topPct;
+            ripple.style.setProperty('--ripple-color', colorHex);
+            orbitStage.appendChild(ripple);
+            setTimeout(() => ripple.remove(), 780);
+        }
+
+        // 在背景 Canvas 產生火花粒子爆發
+        let hoverSparks = [];
+        function spawnHoverSparks(clientX, clientY, colorHex) {
+            for (let i = 0; i < 16; i++) {
+                const angle = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.3;
+                const speed = 1.8 + Math.random() * 3.5;
+                hoverSparks.push({
+                    x: clientX,
+                    y: clientY,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    life: 1.0,
+                    color: colorHex
+                });
+            }
+        }
+
+        orbitNodes.forEach((node, idx) => {
+            const id = node.getAttribute('data-id');
+            const data = modalData[id];
+
+            node.addEventListener('mouseenter', (e) => {
+                const bus = document.getElementById(`bus-${id}`);
+                if (bus) bus.classList.add('active');
+                
+                // 中央核心同步感應發光
+                centerCore.classList.add('charged');
+                centerCore.style.setProperty('--core-glow', data.hex);
+
+                hudCoords.textContent = `NODE_FOCUS: ${id.toUpperCase()}`;
+                activeWaveFreq = 1.45 + idx * 0.35;
+                activeWaveColor = data.hex;
+
+                // 觸發電磁波紋與火花粒子
+                spawnEmpRipple(node.style.left, node.style.top, data.hex);
+                const rect = node.getBoundingClientRect();
+                spawnHoverSparks(rect.left + rect.width / 2, rect.top + rect.height / 2, data.hex);
+            });
+
+            node.addEventListener('mouseleave', () => {
+                const bus = document.getElementById(`bus-${id}`);
+                if (bus) bus.classList.remove('active');
+                centerCore.classList.remove('charged');
+
+                hudCoords.textContent = 'NODE_FOCUS: CORE';
+                activeWaveFreq = 1.0;
+                activeWaveColor = '#00ff66';
+            });
+
+            node.addEventListener('click', (e) => {
+                e.preventDefault();
+                modalTag.textContent = data.tag;
+                modalTitle.textContent = data.title;
+                modalText.textContent = data.text;
+                
+                // 動態填入主要課程標籤
+                modalCourses.innerHTML = data.courses
+                    .map(course => `<span class="course-tag">${course}</span>`)
+                    .join('');
+                
+                modalCareer.textContent = data.career;
+                modalContent.style.setProperty('--theme-color', data.color);
+                modal.classList.add('active');
+            });
+        });
+
+        // 底部按鈕也加入火花特效
+        document.querySelectorAll('.cyber-btn').forEach(btn => {
+            btn.addEventListener('mouseenter', (e) => {
+                const rect = btn.getBoundingClientRect();
+                const color = btn.classList.contains('alt') ? '#00f0ff' : '#ff0055';
+                spawnHoverSparks(rect.left + rect.width / 2, rect.top + rect.height / 2, color);
+            });
+        });
+
+        closeModalBtn.addEventListener('click', () => modal.classList.remove('active'));
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) modal.classList.remove('active');
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && modal.classList.contains('active')) {
+                modal.classList.remove('active');
+            }
+        });
+
+        // =========================================================
+        // 4. 背景 PCB 電路脈衝粒子動畫 + 懸停火花渲染
+        // =========================================================
+        const bgCanvas = document.getElementById('ee-bg-canvas');
+        const bgCtx = bgCanvas.getContext('2d');
+        let pulses = [];
+
+        function resizeBgCanvas() {
+            bgCanvas.width = window.innerWidth;
+            bgCanvas.height = window.innerHeight;
+        }
+        resizeBgCanvas();
+        window.addEventListener('resize', resizeBgCanvas);
+
+        class CircuitPulse {
+            constructor() {
+                this.reset();
+            }
+            reset() {
+                const grid = 40;
+                this.x = Math.floor(Math.random() * (bgCanvas.width / grid)) * grid;
+                this.y = Math.floor(Math.random() * (bgCanvas.height / grid)) * grid;
+                const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+                const d = dirs[Math.floor(Math.random() * dirs.length)];
+                this.vx = d[0] * 2.2;
+                this.vy = d[1] * 2.2;
+                this.life = 0;
+                this.maxLife = 90 + Math.random() * 120;
+                const colors = ['#00ff66', '#00f0ff', '#ff0055'];
+                this.color = colors[Math.floor(Math.random() * colors.length)];
+                this.trail = [];
+            }
+            update() {
+                this.trail.push({ x: this.x, y: this.y });
+                if (this.trail.length > 18) this.trail.shift();
+
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life++;
+
+                if (this.life % 35 === 0 && Math.random() > 0.4) {
+                    if (this.vx !== 0) {
+                        this.vy = (Math.random() > 0.5 ? 1 : -1) * Math.abs(this.vx);
+                        this.vx = 0;
+                    } else {
+                        this.vx = (Math.random() > 0.5 ? 1 : -1) * Math.abs(this.vy);
+                        this.vy = 0;
+                    }
+                }
+
+                if (this.life > this.maxLife || this.x < 0 || this.x > bgCanvas.width || this.y < 0 || this.y > bgCanvas.height) {
+                    this.reset();
+                }
+            }
+            draw() {
+                if (this.trail.length < 2) return;
+                bgCtx.beginPath();
+                bgCtx.moveTo(this.trail[0].x, this.trail[0].y);
+                for (let i = 1; i < this.trail.length; i++) {
+                    bgCtx.lineTo(this.trail[i].x, this.trail[i].y);
+                }
+                bgCtx.strokeStyle = this.color;
+                bgCtx.globalAlpha = 0.25;
+                bgCtx.lineWidth = 1.5;
+                bgCtx.stroke();
+
+                bgCtx.beginPath();
+                bgCtx.arc(this.x, this.y, 2.3, 0, Math.PI * 2);
+                bgCtx.fillStyle = this.color;
+                bgCtx.globalAlpha = 0.7;
+                bgCtx.fill();
+                bgCtx.globalAlpha = 1;
+            }
+        }
+
+        for (let i = 0; i < 26; i++) pulses.push(new CircuitPulse());
+
+        function animateBg() {
+            bgCtx.fillStyle = 'rgba(5, 5, 8, 0.28)';
+            bgCtx.fillRect(0, 0, bgCanvas.width, bgCanvas.height);
+
+            // 繪製微弱工程網格
+            bgCtx.strokeStyle = 'rgba(0, 240, 255, 0.035)';
+            bgCtx.lineWidth = 1;
+            const step = 40;
+            for (let x = 0; x < bgCanvas.width; x += step) {
+                bgCtx.beginPath();
+                bgCtx.moveTo(x, 0);
+                bgCtx.lineTo(x, bgCanvas.height);
+                bgCtx.stroke();
+            }
+            for (let y = 0; y < bgCanvas.height; y += step) {
+                bgCtx.beginPath();
+                bgCtx.moveTo(0, y);
+                bgCtx.lineTo(bgCanvas.width, y);
+                bgCtx.stroke();
+            }
+
+            pulses.forEach(p => {
+                p.update();
+                p.draw();
+            });
+
+            // 繪製懸停電子火花粒子
+            for (let i = hoverSparks.length - 1; i >= 0; i--) {
+                const s = hoverSparks[i];
+                s.x += s.vx;
+                s.y += s.vy;
+                s.vx *= 0.96;
+                s.vy *= 0.96;
+                s.life -= 0.035;
+
+                if (s.life <= 0) {
+                    hoverSparks.splice(i, 1);
+                    continue;
+                }
+
+                bgCtx.beginPath();
+                bgCtx.arc(s.x, s.y, 2.5 * s.life, 0, Math.PI * 2);
+                bgCtx.fillStyle = s.color;
+                bgCtx.globalAlpha = s.life;
+                bgCtx.shadowBlur = 8;
+                bgCtx.shadowColor = s.color;
+                bgCtx.fill();
+                bgCtx.shadowBlur = 0;
+                bgCtx.globalAlpha = 1;
+            }
+
+            requestAnimationFrame(animateBg);
+        }
+        animateBg();
+
+        // =========================================================
+        // 5. 即時示波器波形動畫 (Oscilloscope)
+        // =========================================================
+        const scopeCanvas = document.getElementById('scope-canvas');
+        const scopeCtx = scopeCanvas.getContext('2d');
+        let wavePhase = 0;
+
+        function animateScope() {
+            const w = scopeCanvas.width = scopeCanvas.offsetWidth;
+            const h = scopeCanvas.height = scopeCanvas.offsetHeight;
+            scopeCtx.clearRect(0, 0, w, h);
+
+            scopeCtx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+            scopeCtx.beginPath();
+            scopeCtx.moveTo(0, h / 2);
+            scopeCtx.lineTo(w, h / 2);
+            scopeCtx.stroke();
+
+            scopeCtx.beginPath();
+            for (let x = 0; x < w; x++) {
+                const t = (x / w) * Math.PI * 6 * activeWaveFreq + wavePhase;
+                const envelope = Math.sin((x / w) * Math.PI);
+                const y = h / 2 + (Math.sin(t) * 0.7 + Math.sin(t * 3) * 0.3) * (h * 0.4) * envelope;
+                if (x === 0) scopeCtx.moveTo(x, y);
+                else scopeCtx.lineTo(x, y);
+            }
+            scopeCtx.strokeStyle = activeWaveColor;
+            scopeCtx.lineWidth = 2;
+            scopeCtx.shadowBlur = 8;
+            scopeCtx.shadowColor = activeWaveColor;
+            scopeCtx.stroke();
+            scopeCtx.shadowBlur = 0;
+
+            wavePhase += 0.08 * activeWaveFreq;
+            requestAnimationFrame(animateScope);
+        }
+        animateScope();
+
+        // =========================================================
+        // 6. Terminal 打字機效果
+        // =========================================================
+        const terminalText = [
+            "> INITIALIZING NTUST_EE ORBITAL KERNEL...",
+            "> MAPPING 7 GRADUATE DIVISIONS AROUND CORE... [OK]",
+            "> LOADING CORE CURRICULUM & COURSE MODULES... [OK]",
+            "> DELTA-NTUST JOINT R&D CENTER ONLINE... [OK]",
+            "> CONNECTION TO NTUST_EE ESTABLISHED.",
+            "> AWAITING USER INPUT_"
+        ];
+        
+        const typeWriterElement = document.getElementById('typewriter-text');
+        let lineIndex = 0;
+        let charIndex = 0;
+
+        function typeWriter() {
+            if (lineIndex < terminalText.length) {
+                if (charIndex < terminalText[lineIndex].length) {
+                    typeWriterElement.innerHTML += terminalText[lineIndex].charAt(charIndex);
+                    charIndex++;
+                    setTimeout(typeWriter, Math.random() * 28 + 18);
+                } else {
+                    typeWriterElement.innerHTML += "<br/>";
+                    lineIndex++;
+                    charIndex = 0;
+                    setTimeout(typeWriter, 350);
+                }
+            }
+        }
+
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    setTimeout(typeWriter, 400);
+                    observer.unobserve(entry.target);
+                }
+            });
+        }, { threshold: 0.4 });
+
+        observer.observe(document.getElementById('terminal'));
+    </script>
+</body>
+</html>
